@@ -1,12 +1,18 @@
 name: test
+# Actions minutes: push runs are limited to main (pull requests cover the branches), and changes that touch only
+# docs or images skip CI.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "**.png", "**.jpg", "**.jpeg", "**.gif", "**.svg", "**.webp"]
   pull_request:
-permissions:
-  contents: read
+    paths-ignore: ["**.md", "docs/**", "**.png", "**.jpg", "**.jpeg", "**.gif", "**.svg", "**.webp"]
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   python:
     name: Python ${{ matrix.python }}

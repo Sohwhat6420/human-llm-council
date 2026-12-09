@@ -183,6 +183,15 @@ def parse_choice(text: str, n_options: int) -> int | None:
 
     A JSON object (what the Ollama schema asks for) is parsed strictly: {"choice": k} with an integer 1..n, else None.
     Otherwise the first in-range one- or two-digit number counts (bare-number replies from the trained adapter)."""
+    # Incomplete or malformed reasoning must never supply an answer number.
+    thinking = False
+    for tag in re.finditer(r"</?think>", text or ""):
+        opening = tag.group() == "<think>"
+        if opening == thinking:  # nested opening or unmatched closing
+            return None
+        thinking = opening
+    if thinking:
+        return None
     text = _THINK.sub(" ", text or "").strip()
     if text.startswith("{"):
         try:

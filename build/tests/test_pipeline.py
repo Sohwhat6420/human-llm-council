@@ -184,6 +184,32 @@ def test_blind_render_hides_recommendation_and_parse():
     assert prompts.parse_choice("none", 3) is None
 
 
+@pytest.mark.parametrize("text", [
+    "<think>1 is plausible, but I have not finished",
+    "<think>reasoning\n2",
+    "<think>finished</think><think>1 is still under consideration",
+    '2 <think>{"choice": 1}',
+    "<think><think>1</think>2",
+    "<think><think>1</think>2</think>3",
+    "</think>2",
+])
+def test_parse_choice_refuses_unclosed_thinking(text):
+    assert prompts.parse_choice(text, 3) is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("2", 1),
+    ('{"choice": 3}', 2),
+    ("<think>1\n2</think> 3", 2),
+    ("<think>1</think><think>3</think> 2", 1),
+    ("<think>1</think>", None),
+    ("", None),
+    ("9", None),
+])
+def test_parse_choice_preserves_finished_answers(text, expected):
+    assert prompts.parse_choice(text, 3) == expected
+
+
 def test_strip_recommended_widened_removes_every_cue_form():
     """BUILD-PLAN U9: every form seen in the 10 Nov census must go, and the row is tagged as having carried a cue."""
     cases = {

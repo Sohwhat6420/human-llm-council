@@ -96,6 +96,17 @@ def test_parse_choice_only_ever_selects_an_offered_option():
     assert prompts.parse_choice("rm -rf / ; DROP TABLE", 3) is None
 
 
+@pytest.mark.parametrize("text, expected", [
+    ('<think>weighing it</think>{"choice": 2}', 1),
+    ('<think>{"choice": 1}</think> {"choice": 3}', 2),
+    ('{"choice": 2} <think>', None),
+    ('<think>{"choice": 2}', None),
+])
+def test_parse_choice_json_reply_obeys_the_reasoning_guard(text, expected):
+    """A JSON answer counts only outside finished reasoning; unclosed reasoning voids the whole reply."""
+    assert prompts.parse_choice(text, 3) == expected
+
+
 # ---------- settings and folders ----------
 
 def test_settings_file_and_env_override(tmp_path, monkeypatch):
