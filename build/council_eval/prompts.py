@@ -80,6 +80,15 @@ _NUM = re.compile(r"\b(\d{1,2})\b")
 
 
 def parse_choice(text: str, n_options: int) -> int | None:
+    # Incomplete or malformed reasoning must never supply an answer number.
+    thinking = False
+    for tag in re.finditer(r"</?think>", text or ""):
+        opening = tag.group() == "<think>"
+        if opening == thinking:  # nested opening or unmatched closing
+            return None
+        thinking = opening
+    if thinking:
+        return None
     text = re.sub(r"<think>.*?</think>", " ", text or "", flags=re.DOTALL)
     for m in _NUM.finditer(text):
         v = int(m.group(1))
