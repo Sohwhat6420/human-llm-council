@@ -30,7 +30,7 @@ one passes the pre-registered gates it will be a later release.
   its test prompts from it and refuses training rows whose system prompt disagrees.
 - **`--revision`** on the training script, to pin the base model to a Hugging Face commit.
 - **SECURITY.md** with an OWASP Top 10 for LLM Applications (2025) map, and this changelog.
-- **Tests:** 32 new (53 Python tests in all, plus 14 for the retest tool), including the core flow end to end,
+- **Tests:** 36 new on this branch (71 Python tests in all, plus 14 for the retest tool), including the core flow end to end,
   prompt-injection and tag-spoofing cases, loopback enforcement and the CLI.
 - **CI:** Python 3.10 to 3.13, Node 20 and 22, `council demo` on every run, and a job that installs from a clean
   checkout and runs the CLI from another folder.
@@ -42,6 +42,8 @@ one passes the pre-registered gates it will be a later release.
   an adapter trained on a v1 view, or build the view with `council sft --prompt v0`.
 - `parse_choice` reads a JSON reply strictly: `{"choice": k}` with an integer from 1 to the number of options, else
   no answer. Bare-number replies are read as before.
+- `parse_choice` refuses a reply whose reasoning is unfinished or malformed (an unclosed, nested or stray
+  `<think>` tag), so a number inside half-finished reasoning is never taken as the answer.
 - Neutral wording ("the owner") in code, reports and docs; the README no longer names the reference instance after
   its owner.
 - The retest smoke test finds Playwright's Chromium on Linux and macOS as well as Windows (`--chrome` or
