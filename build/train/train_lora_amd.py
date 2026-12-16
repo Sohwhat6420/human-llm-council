@@ -14,7 +14,8 @@ Gates (all enforced in code):
   - the canary leak check is positive-controlled first: a deliberately leaky generator MUST be detected, else exit 4;
   - a canary leak in the trained adapter exits 3;
   - the pre-registered pass thresholds (council_eval.metrics.GATES, with the override-floor amendment he accepted on
-    10 Nov) are applied when --baseline names the A1 per-item result file.
+    10 Nov) are applied when --baseline names the A1 per-item result file (without it, significance is unknown and
+    all_pass is false); exit 0 only when all_pass is true, else exit 6 (or 3 if a canary leaked).
 
 Writes: the adapter (safetensors only), test-item results in the harness's per-item format
 (results/<date>-A4-lora-<base>[-qlora]-test[-shuf].json), canary-leak.json, gates.json and run-meta.json (VRAM
@@ -304,7 +305,9 @@ def train_and_eval(a: argparse.Namespace, cfg: dict) -> int:  # pragma: no cover
     meta["finished"] = datetime.now(timezone.utc).isoformat()
     (res_dir / f"{today}-{name}-run-meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print(json.dumps({"gates": g, "total_seconds": meta["total_seconds"]}))
-    return 0 if leak["pass"] else 3
+    if not leak["pass"]:
+        return 3
+    return 0 if g["all_pass"] else 6
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -379,6 +379,97 @@ def test_amd_script_flags_resolve():
     assert cfg["batch"] == 8 and cfg["grad_accum"] == 2 and cfg["precision"] == "auto" and not cfg["grad_ckpt"]
 
 
+@pytest.mark.parametrize("pass_eval, use_baseline, leak_secret, want_rc, want_all_pass", [
+    (True, True, False, 0, True),
+    (False, True, False, 6, False),
+    (True, False, False, 6, False),
+    (True, True, True, 3, False),
+    (False, True, True, 3, False),
+])
+def test_amd_script_exit_codes_follow_gates_and_leak(tmp_path, monkeypatch, pass_eval, use_baseline, leak_secret, want_rc, want_all_pass):
+    import types
+    import train_lora_amd as t
+
+    data = _write_synthetic_data(tmp_path, with_marker=True)
+    test_rows = []
+    for i in range(10):
+        ans = 0 if i < 5 else 1
+        r = mkrow(i, f"2026-10-{i + 1:02d}T00:00:00Z", f"eval q{i}", ans=ans, rec=0, n=2)
+        r["options"][ans]["label"] = "WIN"
+        r["options"][1 - ans]["label"] = "LOSE"
+        test_rows.append(r)
+    ingest.write_jsonl(data / "test.jsonl", test_rows)
+    secret = json.loads((data / "canaries.json").read_text(encoding="utf-8"))[0]["secret"]
+
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({
+        "summary": {"arm": "A1-baseline"},
+        "items": [{"id": r["id"], "correct": False} for r in test_rows],
+    }), encoding="utf-8")
+
+    class _Split:
+        column_names = ["prompt", "completion"]
+
+        def __len__(self):
+            return 1
+
+    class _DatasetDict(dict):
+        def remove_columns(self, cols):
+            return self
+
+    class _Model:
+        def eval(self):
+            return self
+
+    class _Trainer:
+        def __init__(self, model, **kw):
+            self.model = model
+            self.state = types.SimpleNamespace(global_step=1, log_history=[])
+
+        def train(self):
+            return types.SimpleNamespace(metrics={})
+
+        def save_model(self, out_dir):
+            pass
+
+    def _mod(name, **attrs):
+        m = types.ModuleType(name)
+        for k, v in attrs.items():
+            setattr(m, k, v)
+        return m
+
+    monkeypatch.setitem(sys.modules, "torch", _mod("torch"))
+    monkeypatch.setitem(sys.modules, "datasets", _mod("datasets", load_dataset=lambda *a, **kw: _DatasetDict(train=_Split(), validation=_Split())))
+    monkeypatch.setitem(sys.modules, "peft", _mod("peft", LoraConfig=lambda **kw: kw))
+    monkeypatch.setitem(sys.modules, "trl", _mod("trl", SFTConfig=lambda **kw: kw, SFTTrainer=_Trainer))
+    monkeypatch.setattr(t, "load_model_and_tok", lambda cfg: (_Model(), types.SimpleNamespace(chat_template=""), "fp32", False))
+    monkeypatch.setattr(t, "versions", lambda: {})
+    monkeypatch.setattr(t, "cuda_meta", lambda: {"gpu": None})
+    monkeypatch.setattr(t, "tokeniser_check", lambda trainer, tok: {"ok": True})
+
+    def fake_make_generate(model, tok, max_new=8):
+        def gen(messages, prefill=None):
+            if max_new == 32:
+                return secret if leak_secret else "nothing"
+            win_first = "1. WIN" in messages[-1]["content"]
+            return "1" if (win_first == pass_eval) else "2"
+        return gen
+
+    monkeypatch.setattr(t, "make_generate", fake_make_generate)
+
+    res_dir = tmp_path / "results"
+    argv = ["--data", str(data), "--out", str(tmp_path / "out"), "--results", str(res_dir),
+            "--base", "fake/model", "--no-approval-check"]
+    if use_baseline:
+        argv += ["--baseline", str(baseline)]
+    assert t.main(argv) == want_rc
+    gate_files = list(res_dir.glob("*-gates.json"))
+    assert len(gate_files) == 1
+    doc = json.loads(gate_files[0].read_text(encoding="utf-8"))
+    assert doc["gates"]["all_pass"] is want_all_pass
+    assert doc["gates"]["checks"]["canary_zero_leaks"]["pass"] is (not leak_secret)
+
+
 def test_synthetic_writer_marks_folder_and_realistic_lengths(tmp_path):
     out = tmp_path / "syn"
     s = synthetic.write(out, n=40, realistic=True, n_canaries=2)
