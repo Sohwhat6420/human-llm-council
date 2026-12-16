@@ -30,7 +30,7 @@ one passes the pre-registered gates it will be a later release.
   its test prompts from it and refuses training rows whose system prompt disagrees.
 - **`--revision`** on the training script, to pin the base model to a Hugging Face commit.
 - **SECURITY.md** with an OWASP Top 10 for LLM Applications (2025) map, and this changelog.
-- **Tests:** 36 new on this branch (71 Python tests in all, plus 14 for the retest tool), including the core flow end to end,
+- **Tests:** 36 new on this branch (76 Python tests in all, plus 14 for the retest tool), including the core flow end to end,
   prompt-injection and tag-spoofing cases, loopback enforcement and the CLI.
 - **CI:** Python 3.10 to 3.13, Node 20 and 22, `council demo` on every run, and a job that installs from a clean
   checkout and runs the CLI from another folder.
@@ -49,6 +49,8 @@ one passes the pre-registered gates it will be a later release.
 - The retest smoke test finds Playwright's Chromium on Linux and macOS as well as Windows (`--chrome` or
   `RETEST_CHROME` to override), runs without a sandbox when it is root on Linux, and never uses a proxy for its
   loopback page.
+- The training script exits 6 when the trained adapter fails the gates, and 0 only when every gate passes. Without
+  `--baseline` the significance test cannot run, so the gates count as not passed.
 - Package version 0.1.0 → 1.0.0.
 
 ### Fixed
